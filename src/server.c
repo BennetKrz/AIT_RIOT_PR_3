@@ -32,6 +32,10 @@
 #include "shell.h"
 #include "time_units.h"
 
+#include "board.h"
+#include "saul_reg.h"
+#include "ztimer.h"
+
 #include "server.h"
 
 #define ENABLE_DEBUG 0
@@ -106,20 +110,18 @@ static ssize_t _encode_link(const coap_resource_t *resource, char *buf,
 }
 
 
-static void get_temp(void)
+static ssize_t get_temp(char* buf)
 {
-    /*saul_reg_t *temperature_sensor = saul_reg_find_type(SAUL_SENSE_TEMP);
+    saul_reg_t *temperature_sensor = saul_reg_find_type(SAUL_SENSE_TEMP);
     phydat_t temperature;
     int dimension = saul_reg_read(temperature_sensor, &temperature);
 
-    if (dimension <= 0) {
-        puts("Error reading temperature sensor");
-        return 1;
-    }*/
+    ssize_t len = phydat_to_json(&temperature, dimension, buf);
+    return len;
 }
 
 /*
- * Saul handler
+* Saul handler
 */
 static ssize_t _saul_temp_handler(coap_pkt_t* pdu, uint8_t *buf, size_t len, coap_request_ctx_t *ctx)
 {
@@ -127,10 +129,18 @@ static ssize_t _saul_temp_handler(coap_pkt_t* pdu, uint8_t *buf, size_t len, coa
     (void)pdu;
     (void)buf;
     (void)len;
+    char json[20];
+    
+    ssize_t json_len = get_temp(json);
+    puts(json);
 
-    get_temp();
-
-     return 0;
+    gcoap_resp_init(pdu, buf, len, COAP_CODE_CONTENT);
+    coap_opt_add_format(pdu, COAP_FORMAT_TEXT);
+    
+    size_t resp_len = coap_opt_finish(pdu, COAP_OPT_FINISH_PAYLOAD);
+    memcpy(pdu->payload, json, json_len);
+    
+    return resp_len;
 }
 
 

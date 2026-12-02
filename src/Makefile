@@ -54,6 +54,9 @@ USEMODULE += shell_cmds_default
 USEMODULE += uri_parser
 USEMODULE += ps
 
+USEMODULE += saul
+USEMODULE += saul_default
+
 # /rtc resource for regular observe notifications
 FEATURES_OPTIONAL += periph_rtc
 
