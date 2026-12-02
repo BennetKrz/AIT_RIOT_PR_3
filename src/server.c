@@ -126,22 +126,22 @@ static ssize_t get_temp(char* buf)
 static ssize_t _saul_temp_handler(coap_pkt_t* pdu, uint8_t *buf, size_t len, coap_request_ctx_t *ctx)
 {
     (void)ctx;
-    (void)pdu;
-    (void)buf;
-    (void)len;
     char json[20];
     
     ssize_t json_len = get_temp(json);
     puts(json);
 
     gcoap_resp_init(pdu, buf, len, COAP_CODE_CONTENT);
-    coap_opt_add_format(pdu, COAP_FORMAT_TEXT);
+    coap_opt_add_format(pdu, COAP_FORMAT_JSON);
     
     size_t resp_len = coap_opt_finish(pdu, COAP_OPT_FINISH_PAYLOAD);
     memcpy(pdu->payload, json, json_len);
     
+    resp_len += json_len;
     return resp_len;
 }
+
+// TODO: saul_reg_find_type_and_name oder saul_reg_find_name
 
 
 /*
