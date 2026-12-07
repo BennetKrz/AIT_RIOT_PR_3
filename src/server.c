@@ -37,6 +37,7 @@
 #include "ztimer.h"
 
 #include "server.h"
+#include "service.h"
 
 #define ENABLE_DEBUG 0
 #include "debug.h"
@@ -65,6 +66,8 @@ static const credman_credential_t credential = {
 
 static ssize_t _encode_link(const coap_resource_t *resource, char *buf,
                             size_t maxlen, coap_link_encoder_ctx_t *context);
+static ssize_t generic_get_request_handler(coap_pkt_t* pdu, uint8_t *buf, size_t len, 
+    coap_request_ctx_t *ctx, char* json, size_t json_len);
 static ssize_t _saul_temp_handler(coap_pkt_t* pdu, uint8_t *buf, size_t len, coap_request_ctx_t *ctx);
 static ssize_t _stats_handler(coap_pkt_t* pdu, uint8_t *buf, size_t len, coap_request_ctx_t *ctx);
 static ssize_t _riot_board_handler(coap_pkt_t* pdu, uint8_t *buf, size_t len,
@@ -109,28 +112,25 @@ static ssize_t _encode_link(const coap_resource_t *resource, char *buf,
     return res;
 }
 
-
-static ssize_t get_temp(char* buf)
-{
-    saul_reg_t *temperature_sensor = saul_reg_find_type(SAUL_SENSE_TEMP);
-    phydat_t temperature;
-    int dimension = saul_reg_read(temperature_sensor, &temperature);
-
-    ssize_t len = phydat_to_json(&temperature, dimension, buf);
-    return len;
-}
-
 /*
-* Saul handler
+* Saul Temp handler
 */
 static ssize_t _saul_temp_handler(coap_pkt_t* pdu, uint8_t *buf, size_t len, coap_request_ctx_t *ctx)
 {
-    (void)ctx;
-    char json[20];
-    
+    char json[20];    
     ssize_t json_len = get_temp(json);
-    puts(json);
 
+    return generic_get_request_handler(pdu, buf, len, ctx, json, json_len);
+}
+
+/*
+* Generic GET request handler for hardware ressources, accessed via saul.
+*
+* Writes the given JSON string to the response payload and sets the content format to JSON.
+* The actual data is retrived via the corresponding saul handler, which is called before this function.
+*/
+static ssize_t generic_get_request_handler(coap_pkt_t* pdu, uint8_t *buf, size_t len, coap_request_ctx_t *ctx, char* json, size_t json_len) {
+    (void)ctx;
     gcoap_resp_init(pdu, buf, len, COAP_CODE_CONTENT);
     coap_opt_add_format(pdu, COAP_FORMAT_JSON);
     
