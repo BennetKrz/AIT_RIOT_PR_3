@@ -66,23 +66,200 @@ static const credman_credential_t credential = {
 
 static ssize_t _encode_link(const coap_resource_t *resource, char *buf,
                             size_t maxlen, coap_link_encoder_ctx_t *context);
-static ssize_t generic_get_request_handler(coap_pkt_t* pdu, uint8_t *buf, size_t len, 
-    coap_request_ctx_t *ctx, char* json, size_t json_len);
-static ssize_t _saul_temp_handler(coap_pkt_t* pdu, uint8_t *buf, size_t len, coap_request_ctx_t *ctx);
 static ssize_t _stats_handler(coap_pkt_t* pdu, uint8_t *buf, size_t len, coap_request_ctx_t *ctx);
 static ssize_t _riot_board_handler(coap_pkt_t* pdu, uint8_t *buf, size_t len,
                                    coap_request_ctx_t *ctx);
 
-/* CoAP resources. Must be sorted by path (ASCII order). */
+/*
+* Generic GET request handler for hardware ressources, accessed via saul
+*
+* The actual data is retrived via the corresponding saul handler, which is called before this function
+* json_len < 0 -> device not found: responwse -> 4.04
+*/
+static ssize_t generic_get_request_handler(coap_pkt_t* pdu, uint8_t *buf, size_t len, coap_request_ctx_t *ctx, char* json, ssize_t json_len) {
+    (void)ctx;
+    if (json_len < 0) {
+        return gcoap_response(pdu, buf, len, COAP_CODE_404);
+    }
+
+    gcoap_resp_init(pdu, buf, len, COAP_CODE_CONTENT);
+    coap_opt_add_format(pdu, COAP_FORMAT_JSON);
+    size_t resp_len = coap_opt_finish(pdu, COAP_OPT_FINISH_PAYLOAD);
+
+    if ((size_t)json_len > pdu->payload_len) {
+        return gcoap_response(pdu, buf, len, COAP_CODE_INTERNAL_SERVER_ERROR);
+    }
+    memcpy(pdu->payload, json, json_len);
+    return resp_len + json_len;
+}
+
+/*
+* Generic PUT request handler: responds with 2.04 if write was successfull, else 4.00
+*/
+static ssize_t generic_put_request_handler(coap_pkt_t* pdu, uint8_t *buf, size_t len, int res) {
+    return gcoap_response(pdu, buf, len, (res < 0) ? COAP_CODE_BAD_REQUEST : COAP_CODE_CHANGED);
+}
+
+static bool _is_put(coap_pkt_t *pdu)
+{
+    return coap_get_code_detail(pdu) == COAP_METHOD_PUT;
+}
+
+/*
+* Saul sensor handlers (GET)
+*/
+static ssize_t _saul_temp_handler(coap_pkt_t* pdu, uint8_t *buf, size_t len, coap_request_ctx_t *ctx)
+{
+    char json[SERVICE_JSON_BUF_SIZE];
+    return generic_get_request_handler(pdu, buf, len, ctx, json, get_temp(json));
+}
+
+static ssize_t _saul_hum_handler(coap_pkt_t* pdu, uint8_t *buf, size_t len, coap_request_ctx_t *ctx)
+{
+    char json[SERVICE_JSON_BUF_SIZE];
+    return generic_get_request_handler(pdu, buf, len, ctx, json, get_humidity(json));
+}
+
+static ssize_t _saul_press_handler(coap_pkt_t* pdu, uint8_t *buf, size_t len, coap_request_ctx_t *ctx)
+{
+    char json[SERVICE_JSON_BUF_SIZE];
+    return generic_get_request_handler(pdu, buf, len, ctx, json, get_pressure(json));
+}
+
+static ssize_t _saul_accel_handler(coap_pkt_t* pdu, uint8_t *buf, size_t len, coap_request_ctx_t *ctx)
+{
+    char json[SERVICE_JSON_BUF_SIZE];
+    return generic_get_request_handler(pdu, buf, len, ctx, json, get_acceleration(json));
+}
+
+static ssize_t _saul_gyro_handler(coap_pkt_t* pdu, uint8_t *buf, size_t len, coap_request_ctx_t *ctx)
+{
+    char json[SERVICE_JSON_BUF_SIZE];
+    return generic_get_request_handler(pdu, buf, len, ctx, json, get_gyroscope(json));
+}
+
+static ssize_t _saul_mag_handler(coap_pkt_t* pdu, uint8_t *buf, size_t len, coap_request_ctx_t *ctx)
+{
+    char json[SERVICE_JSON_BUF_SIZE];
+    return generic_get_request_handler(pdu, buf, len, ctx, json, get_magnetometer(json));
+}
+
+static ssize_t _saul_prox_handler(coap_pkt_t* pdu, uint8_t *buf, size_t len, coap_request_ctx_t *ctx)
+{
+    char json[SERVICE_JSON_BUF_SIZE];
+    return generic_get_request_handler(pdu, buf, len, ctx, json, get_proximity(json));
+}
+
+static ssize_t _saul_light_handler(coap_pkt_t* pdu, uint8_t *buf, size_t len, coap_request_ctx_t *ctx)
+{
+    char json[SERVICE_JSON_BUF_SIZE];
+    return generic_get_request_handler(pdu, buf, len, ctx, json, get_light(json));
+}
+
+static ssize_t _saul_voltage_handler(coap_pkt_t* pdu, uint8_t *buf, size_t len, coap_request_ctx_t *ctx)
+{
+    char json[SERVICE_JSON_BUF_SIZE];
+    return generic_get_request_handler(pdu, buf, len, ctx, json, get_voltage(json));
+}
+
+static ssize_t _saul_btn_handler(coap_pkt_t* pdu, uint8_t *buf, size_t len, coap_request_ctx_t *ctx)
+{
+    char json[SERVICE_JSON_BUF_SIZE];
+    return generic_get_request_handler(pdu, buf, len, ctx, json, get_button(json));
+}
+
+static ssize_t _saul_led_rgb_handler(coap_pkt_t* pdu, uint8_t *buf, size_t len, coap_request_ctx_t *ctx)
+{
+    if (_is_put(pdu)) {
+        return generic_put_request_handler(pdu, buf, len, set_led_rgb(pdu->payload, pdu->payload_len));
+    }
+    char json[SERVICE_JSON_BUF_SIZE];
+    return generic_get_request_handler(pdu, buf, len, ctx, json, get_led_rgb(json));
+}
+
+static ssize_t _saul_led_red_handler(coap_pkt_t* pdu, uint8_t *buf, size_t len, coap_request_ctx_t *ctx)
+{
+    if (_is_put(pdu)) {
+        return generic_put_request_handler(pdu, buf, len, set_led_red(pdu->payload, pdu->payload_len));
+    }
+    char json[SERVICE_JSON_BUF_SIZE];
+    return generic_get_request_handler(pdu, buf, len, ctx, json, get_led_red(json));
+}
+
+static ssize_t _saul_led_blue_handler(coap_pkt_t* pdu, uint8_t *buf, size_t len, coap_request_ctx_t *ctx)
+{
+    if (_is_put(pdu)) {
+        return generic_put_request_handler(pdu, buf, len, set_led_blue(pdu->payload, pdu->payload_len));
+    }
+    char json[SERVICE_JSON_BUF_SIZE];
+    return generic_get_request_handler(pdu, buf, len, ctx, json, get_led_blue(json));
+}
+
+/*
+* Saul fallback handler for every other path below /saul (GET + PUT)
+*
+* /saul       GET: list of all SAUL devices with their id
+* /saul/<id>  GET: read device <id>, PUT: write device <id>
+*/
+static ssize_t _saul_fallback_handler(coap_pkt_t* pdu, uint8_t *buf, size_t len, coap_request_ctx_t *ctx)
+{
+    char uri[CONFIG_NANOCOAP_URI_MAX];
+    coap_get_uri_path(pdu, uri);
+    const char *rest = uri + strlen("/saul");
+
+    /* /saul or /saul/ */
+    if ((strcmp(rest, "") == 0) || (strcmp(rest, "/") == 0)) {
+        if (_is_put(pdu)) {
+            return gcoap_response(pdu, buf, len, COAP_CODE_METHOD_NOT_ALLOWED);
+        }
+        gcoap_resp_init(pdu, buf, len, COAP_CODE_CONTENT);
+        coap_opt_add_format(pdu, COAP_FORMAT_JSON);
+        size_t resp_len = coap_opt_finish(pdu, COAP_OPT_FINISH_PAYLOAD);
+        ssize_t list_len = list_devices((char *)pdu->payload, pdu->payload_len);
+        if (list_len < 0) {
+            return gcoap_response(pdu, buf, len, COAP_CODE_INTERNAL_SERVER_ERROR);
+        }
+        return resp_len + list_len;
+    }
+
+    /* /saul/<id> */
+    char *end;
+    unsigned id = strtoul(rest + 1, &end, 10);
+    if ((rest[0] != '/') || (end == rest + 1) || (*end != '\0')) {
+        return gcoap_response(pdu, buf, len, COAP_CODE_404);
+    }
+    if (_is_put(pdu)) {
+        return generic_put_request_handler(pdu, buf, len, set_device(id, pdu->payload, pdu->payload_len));
+    }
+    char json[SERVICE_JSON_BUF_SIZE];
+    return generic_get_request_handler(pdu, buf, len, ctx, json, get_device(id, json));
+}
+
+/* CoAP resources. Must be sorted by path (ASCII order).
+ * Exception: the /saul fallback must be the LAST entry. gcoap takes the first
+ * matching entry, and this subtree entry matches every path below /saul. */
 static const coap_resource_t _resources[] = {
-    { "/saul/temp", COAP_GET, _saul_temp_handler, NULL },
     { "/cli/stats", COAP_GET | COAP_PUT, _stats_handler, NULL },
     { "/riot/board", COAP_GET, _riot_board_handler, NULL },
+    { "/saul/accel", COAP_GET, _saul_accel_handler, NULL },
+    { "/saul/btn", COAP_GET, _saul_btn_handler, NULL },
+    { "/saul/gyro", COAP_GET, _saul_gyro_handler, NULL },
+    { "/saul/hum", COAP_GET, _saul_hum_handler, NULL },
+    { "/saul/led/blue", COAP_GET | COAP_PUT, _saul_led_blue_handler, NULL },
+    { "/saul/led/red", COAP_GET | COAP_PUT, _saul_led_red_handler, NULL },
+    { "/saul/led/rgb", COAP_GET | COAP_PUT, _saul_led_rgb_handler, NULL },
+    { "/saul/light", COAP_GET, _saul_light_handler, NULL },
+    { "/saul/mag", COAP_GET, _saul_mag_handler, NULL },
+    { "/saul/press", COAP_GET, _saul_press_handler, NULL },
+    { "/saul/prox", COAP_GET, _saul_prox_handler, NULL },
+    { "/saul/temp", COAP_GET, _saul_temp_handler, NULL },
+    { "/saul/voltage", COAP_GET, _saul_voltage_handler, NULL },
+    { "/saul", COAP_GET | COAP_PUT | COAP_MATCH_SUBTREE, _saul_fallback_handler, NULL },
 };
 
-static const char *_link_params[] = {
-    ";ct=0;rt=\"count\";obs",
-    NULL
+/* Extra link format params per resource (same index as _resources) */
+static const char *_link_params[ARRAY_SIZE(_resources)] = {
+    ";ct=0;rt=\"count\";obs",   /* /cli/stats */
 };
 
 static gcoap_listener_t _listener = {
@@ -111,38 +288,6 @@ static ssize_t _encode_link(const coap_resource_t *resource, char *buf,
 
     return res;
 }
-
-/*
-* Saul Temp handler
-*/
-static ssize_t _saul_temp_handler(coap_pkt_t* pdu, uint8_t *buf, size_t len, coap_request_ctx_t *ctx)
-{
-    char json[20];    
-    ssize_t json_len = get_temp(json);
-
-    return generic_get_request_handler(pdu, buf, len, ctx, json, json_len);
-}
-
-/*
-* Generic GET request handler for hardware ressources, accessed via saul.
-*
-* Writes the given JSON string to the response payload and sets the content format to JSON.
-* The actual data is retrived via the corresponding saul handler, which is called before this function.
-*/
-static ssize_t generic_get_request_handler(coap_pkt_t* pdu, uint8_t *buf, size_t len, coap_request_ctx_t *ctx, char* json, size_t json_len) {
-    (void)ctx;
-    gcoap_resp_init(pdu, buf, len, COAP_CODE_CONTENT);
-    coap_opt_add_format(pdu, COAP_FORMAT_JSON);
-    
-    size_t resp_len = coap_opt_finish(pdu, COAP_OPT_FINISH_PAYLOAD);
-    memcpy(pdu->payload, json, json_len);
-    
-    resp_len += json_len;
-    return resp_len;
-}
-
-// TODO: saul_reg_find_type_and_name oder saul_reg_find_name
-
 
 /*
  * Server callback for /cli/stats. Accepts either a GET or a PUT.

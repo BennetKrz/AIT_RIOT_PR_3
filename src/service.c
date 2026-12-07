@@ -1,98 +1,122 @@
-#pragma once
+#include <errno.h>
+#include <stdio.h>
+#include <string.h>
 
-#include "board.h"
+#include "phydat.h"
+#include "saul.h"
 #include "saul_reg.h"
-#include "ztimer.h"
 
 #include "service.h"
 
-ssize_t get_temp(char* buf)
+// Save value. We found no way to read the current value.
+static phydat_t _rgb = { .unit = UNIT_NONE };
+
+static ssize_t _read_json(saul_reg_t *dev, char *buf)
 {
-    saul_reg_t *temperature_sensor = saul_reg_find_type(SAUL_SENSE_TEMP);
-    phydat_t temperature;
-    int dimension = saul_reg_read(temperature_sensor, &temperature);
-
-    ssize_t len = phydat_to_json(&temperature, dimension, buf);
-    return len;
+    phydat_t data;
+    int dim = saul_reg_read(dev, &data);
+    if (dim <= 0) {
+        return -ENODEV;
+    }
+    return phydat_to_json(&data, dim, buf) - 1;
 }
 
-ssize_t get_humidity(char* buf) {
-    saul_reg_t *humidity_sensor = saul_reg_find_type(SAUL_SENSE_HUM);
-    phydat_t humidity;
-    int dimension = saul_reg_read(humidity_sensor, &humidity);
+/* Parses up to 3 comma separated integers, e.g. "1" or "255,0,0" */
+static int _parse(const uint8_t *payload, size_t len, phydat_t *data)
+{
+    char str[32] = { 0 };
+    if (len >= sizeof(str)) {
+        return -EINVAL;
+    }
+    memcpy(str, payload, len);
 
-    ssize_t len = phydat_to_json(&humidity, dimension, buf);
-    return len;
+    int v[3] = { 0 };
+    if (sscanf(str, "%d,%d,%d", &v[0], &v[1], &v[2]) < 1) {
+        return -EINVAL;
+    }
+    *data = (phydat_t){ .val = { v[0], v[1], v[2] } };
+    return 0;
 }
 
-ssize_t get_pressure(char* buf) {
-    saul_reg_t *pressure_sensor = saul_reg_find_type(SAUL_SENSE_PRESS);
-    phydat_t pressure;
-    int dimension = saul_reg_read(pressure_sensor, &pressure);
-
-    ssize_t len = phydat_to_json(&pressure, dimension, buf);
-    return len;
+static int _write(saul_reg_t *dev, const uint8_t *payload, size_t len)
+{
+    phydat_t data;
+    if (_parse(payload, len, &data) < 0) {
+        return -EINVAL;
+    }
+    return saul_reg_write(dev, &data);
 }
 
-ssize_t get_acceleration(char* buf) {
-    saul_reg_t *acceleration_sensor = saul_reg_find_type(SAUL_SENSE_ACCEL);
-    phydat_t acceleration;
-    int dimension = saul_reg_read(acceleration_sensor, &acceleration);
-
-    ssize_t len = phydat_to_json(&acceleration, dimension, buf);
-    return len;
+// Returns the n-th LED (SAUL_ACT_SWITCH): 0 = red, 1 = blue
+static saul_reg_t *_find_led(unsigned n)
+{
+    for (saul_reg_t *dev = saul_reg; dev != NULL; dev = dev->next) {
+        if (dev->driver->type == SAUL_ACT_SWITCH && n-- == 0) {
+            return dev;
+        }
+    }
+    return NULL;
 }
 
-ssize_t get_gyroscope(char* buf) {
-    saul_reg_t *gyroscope_sensor = saul_reg_find_type(SAUL_SENSE_GYRO);
-    phydat_t gyroscope;
-    int dimension = saul_reg_read(gyroscope_sensor, &gyroscope);
+ssize_t get_temp(char *buf)         { return _read_json(saul_reg_find_type(SAUL_SENSE_TEMP), buf); }
+ssize_t get_humidity(char *buf)     { return _read_json(saul_reg_find_type(SAUL_SENSE_HUM), buf); }
+ssize_t get_pressure(char *buf)     { return _read_json(saul_reg_find_type(SAUL_SENSE_PRESS), buf); }
+ssize_t get_acceleration(char *buf) { return _read_json(saul_reg_find_type(SAUL_SENSE_ACCEL), buf); }
+ssize_t get_gyroscope(char *buf)    { return _read_json(saul_reg_find_type(SAUL_SENSE_GYRO), buf); }
+ssize_t get_magnetometer(char *buf) { return _read_json(saul_reg_find_type(SAUL_SENSE_MAG), buf); }
+ssize_t get_proximity(char *buf)    { return _read_json(saul_reg_find_type(SAUL_SENSE_PROXIMITY), buf); }
+ssize_t get_light(char *buf)        { return _read_json(saul_reg_find_type(SAUL_SENSE_LIGHT), buf); }
+ssize_t get_voltage(char *buf)      { return _read_json(saul_reg_find_type(SAUL_SENSE_VOLTAGE), buf); }
+ssize_t get_button(char *buf)       { return _read_json(saul_reg_find_type(SAUL_SENSE_BTN), buf); }
 
-    ssize_t len = phydat_to_json(&gyroscope, dimension, buf);
-    return len;
+ssize_t get_led_rgb(char *buf)
+{
+    return phydat_to_json(&_rgb, 3, buf) - 1;
 }
 
-ssize_t get_magnetometer(char* buf) {
-    saul_reg_t *magnetometer_sensor = saul_reg_find_type(SAUL_SENSE_MAG);
-    phydat_t magnetometer;
-    int dimension = saul_reg_read(magnetometer_sensor, &magnetometer);
+int set_led_rgb(const uint8_t *payload, size_t len)
+{
+    phydat_t color;
+    if (_parse(payload, len, &color) < 0) {
+        return -EINVAL;
+    }
+    int res = saul_reg_write(saul_reg_find_type(SAUL_ACT_LED_RGB), &color);
 
-    ssize_t len = phydat_to_json(&magnetometer, dimension, buf);
-    return len;
+    // Success? -> Save
+    if (res >= 0) {
+        _rgb.val[0] = color.val[0];
+        _rgb.val[1] = color.val[1];
+        _rgb.val[2] = color.val[2];
+    }
+    return res;
 }
 
-ssize_t get_proximity(char* buf) {
-    saul_reg_t *proximity_sensor = saul_reg_find_type(SAUL_SENSE_PROXIMITY);
-    phydat_t proximity;
-    int dimension = saul_reg_read(proximity_sensor, &proximity);
+ssize_t get_led_red(char *buf)                       { return _read_json(_find_led(0), buf); }
+int set_led_red(const uint8_t *payload, size_t len)  { return _write(_find_led(0), payload, len); }
+ssize_t get_led_blue(char *buf)                      { return _read_json(_find_led(1), buf); }
+int set_led_blue(const uint8_t *payload, size_t len) { return _write(_find_led(1), payload, len); }
 
-    ssize_t len = phydat_to_json(&proximity, dimension, buf);
-    return len;
+// Fallback
+ssize_t list_devices(char *buf, size_t len)
+{
+    size_t pos = snprintf(buf, len, "[");
+    unsigned id = 0;
+    for (saul_reg_t *dev = saul_reg; dev != NULL && pos < len; dev = dev->next, id++) {
+        pos += snprintf(buf + pos, len - pos, "%s{\"id\":%u,\"type\":\"%s\",\"name\":\"%s\"}",
+                        id ? "," : "", id, saul_class_to_str(dev->driver->type), dev->name);
+    }
+    if (pos < len) {
+        pos += snprintf(buf + pos, len - pos, "]");
+    }
+    return (pos < len) ? (ssize_t)pos : -ENOBUFS;
 }
 
-ssize_t get_light(char* buf) {
-    saul_reg_t *light_sensor = saul_reg_find_type(SAUL_SENSE_LIGHT);
-    phydat_t light;
-    int dimension = saul_reg_read(light_sensor, &light);
-
-    ssize_t len = phydat_to_json(&light, dimension, buf);
-    return len;
+ssize_t get_device(unsigned id, char *buf)
+{
+    return _read_json(saul_reg_find_nth(id), buf);
 }
 
-ssize_t get_voltage(char* buf) {
-    saul_reg_t *voltage_sensor = saul_reg_find_type(SAUL_SENSE_VOLTAGE);
-    phydat_t voltage;
-    int dimension = saul_reg_read(voltage_sensor, &voltage);
-
-    ssize_t len = phydat_to_json(&voltage, dimension, buf);
-    return len;
-}
-
-ssize_t get_button(char* buf) {
-    saul_reg_t *button_sensor = saul_reg_find_type(SAUL_SENSE_BTN);
-    phydat_t button;
-    int dimension = saul_reg_read(button_sensor, &button);
-
-    ssize_t len = phydat_to_json(&button, dimension, buf);
-    return len;
+int set_device(unsigned id, const uint8_t *payload, size_t len)
+{
+    return _write(saul_reg_find_nth(id), payload, len);
 }
