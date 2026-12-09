@@ -1,5 +1,7 @@
+#include <ctype.h>
 #include <errno.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "phydat.h"
@@ -21,21 +23,43 @@ static ssize_t _read_json(saul_reg_t *dev, char *buf)
     return phydat_to_json(&data, dim, buf) - 1;
 }
 
-/* Parses up to 3 comma separated integers, e.g. "1" or "255,0,0" */
+/* Parses up to 3 comma separated integers, e.g. "1" or "255,0,0"
+ *
+ * Runs in the gcoap thread, which only has ~1 KiB of stack. sscanf() from
+ * newlib needs far more than that and overflows the stack, so parse by hand
+ * with strtol(). */
 static int _parse(const uint8_t *payload, size_t len, phydat_t *data)
 {
-    char str[32] = { 0 };
-    if (len >= sizeof(str)) {
+    char str[32];
+    if ((len == 0) || (len >= sizeof(str))) {
         return -EINVAL;
     }
     memcpy(str, payload, len);
+    str[len] = '\0';
 
-    int v[3] = { 0 };
-    if (sscanf(str, "%d,%d,%d", &v[0], &v[1], &v[2]) < 1) {
-        return -EINVAL;
+    *data = (phydat_t){ .unit = UNIT_NONE };
+    char *p = str;
+    for (unsigned i = 0; i < PHYDAT_DIM; i++) {
+        char *end;
+        long v = strtol(p, &end, 10);
+        if ((end == p) || (v < PHYDAT_MIN) || (v > PHYDAT_MAX)) {
+            return -EINVAL;
+        }
+        data->val[i] = (int16_t)v;
+
+        /* allow trailing whitespace, e.g. a newline from echo */
+        while (isspace((unsigned char)*end)) {
+            end++;
+        }
+        if (*end == '\0') {
+            return 0;
+        }
+        if (*end != ',') {
+            return -EINVAL;
+        }
+        p = end + 1;
     }
-    *data = (phydat_t){ .val = { v[0], v[1], v[2] } };
-    return 0;
+    return -EINVAL;     /* more than 3 values */
 }
 
 static int _write(saul_reg_t *dev, const uint8_t *payload, size_t len)
