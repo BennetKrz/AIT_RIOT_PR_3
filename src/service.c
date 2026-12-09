@@ -24,11 +24,13 @@ static ssize_t _read_json(saul_reg_t *dev, char *buf)
 /* Parses up to 3 comma separated integers, e.g. "1" or "255,0,0" */
 static int _parse(const uint8_t *payload, size_t len, phydat_t *data)
 {
+    
     char str[32] = { 0 };
     if (len >= sizeof(str)) {
         return -EINVAL;
     }
     memcpy(str, payload, len);
+    puts(str);
 
     int v[3] = { 0 };
     if (sscanf(str, "%d,%d,%d", &v[0], &v[1], &v[2]) < 1) {
