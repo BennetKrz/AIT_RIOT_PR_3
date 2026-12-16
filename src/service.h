@@ -4,7 +4,7 @@
 #include <stdint.h>
 #include <sys/types.h>
 
-#define SERVICE_JSON_BUF_SIZE   (64U)
+#define SERVICE_JSON_BUF_SIZE   (128U)
 
 ssize_t get_temp(char *buf);
 ssize_t get_humidity(char *buf);
