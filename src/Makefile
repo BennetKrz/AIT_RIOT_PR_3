@@ -57,6 +57,8 @@ USEMODULE += ps
 USEMODULE += saul
 USEMODULE += saul_default
 
+USEMODULE += cord_ep_standalone
+
 # /rtc resource for regular observe notifications
 FEATURES_OPTIONAL += periph_rtc
 
