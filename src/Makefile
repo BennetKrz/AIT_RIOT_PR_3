@@ -110,3 +110,7 @@ ifndef CONFIG_KCONFIG_MODULE_GCOAP
 GCOAP_RESEND_BUFS_MAX ?= 2
 CFLAGS += -DCONFIG_GCOAP_RESEND_BUFS_MAX=$(GCOAP_RESEND_BUFS_MAX)
 endif
+
+# Our CoAP handlers (SAUL read/write, JSON, snprintf) run in the gcoap thread.
+# Its default stack (~1 KiB + coap_pkt_t) is too tight, give it some headroom.
+CFLAGS += -DGCOAP_STACK_SIZE="(THREAD_STACKSIZE_DEFAULT+THREAD_EXTRA_STACKSIZE_PRINTF+sizeof(coap_pkt_t))"
