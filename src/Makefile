@@ -116,3 +116,8 @@ endif
 # Our CoAP handlers (SAUL read/write, JSON, snprintf) run in the gcoap thread.
 # Its default stack (~1 KiB + coap_pkt_t) is too tight, give it some headroom.
 CFLAGS += -DGCOAP_STACK_SIZE="(THREAD_STACKSIZE_DEFAULT+THREAD_EXTRA_STACKSIZE_PRINTF+sizeof(coap_pkt_t))"
+
+# Weil wir 16 Einträge haben /saul/ ... brauchen wir nen größeren Buffer
+CFLAGS += -DCONFIG_GCOAP_PDU_BUF_SIZE=512
+# client.c legt zwei dieser Puffer auf den Stack des main-Threads
+CFLAGS += -DTHREAD_STACKSIZE_MAIN="(THREAD_STACKSIZE_DEFAULT+THREAD_EXTRA_STACKSIZE_PRINTF+1024)"
